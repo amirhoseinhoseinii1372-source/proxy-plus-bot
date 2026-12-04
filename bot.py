@@ -94,50 +94,103 @@ def clean_post_text(text):
         lines.pop()
 
     return "\n".join(line for line in lines if line).strip()
+def css_url(style):
+    """Extract a URL from a CSS url(...) declaration."""
+    if not style:
+        return None
+    match = re.search(r"url\((?:['\"])?(.*?)(?:['\"])?\)", style)
+    return unescape(match.group(1).strip()) if match else None
+
+
 def extract_public_posts(limit=40):
-    """Read only content exposed on Telegram's public web preview."""
+    """Read text and media exposed by Telegram's public web preview."""
     soup = BeautifulSoup(get_text(CONTENT_SOURCE), "html.parser")
     posts = []
     for node in soup.select("div.tgme_widget_message"):
-        post_id = node.get("data-post") or ""
-        if not post_id:
-            continue
-        text_node = node.select_one(".tgme_widget_message_text")
-        caption = clean_post_text(text_node.get_text("\n", strip=True)) if text_node else ""
+        try:
+            post_id = node.get("data-post") or ""
+            if not post_id:
+                continue
+            text_node = node.select_one(".tgme_widget_message_text")
+            caption = clean_post_text(text_node.get_text("\n", strip=True)) if text_node else ""
 
-        media_url = None
-        media_type = None
+            media_url = None
+            media_type = None
 
-        photo = node.select_one(".tgme_widget_message_photo_wrap")
-        if photo:
-            style = photo.get("style", "")
-            match = re.search(r"url\(['\"]?(.*?)['\"]?\)", style)
-            if match:
-                media_url = match.group(1)
-                media_type = "photo"
-
-        if not media_url:
-            video = node.select_one("video")
-            if video:
-                media_url = video.get("src")
-                if not media_url:
-                    source = video.select_one("source[src]")
-                    media_url = source.get("src") if source else None
+            # Standard photo posts.
+            photo = node.select_one(".tgme_widget_message_photo_wrap")
+            if photo:
+                media_url = css_url(photo.get("style", ""))
                 if media_url:
-                    media_type = "animation" if ".gif" in media_url.lower() else "video"
+                    media_type = "photo"
 
-        if not caption and not media_url:
+            # Telegram web previews often store the actual MP4 URL on a
+            # div/i named tgme_widget_message_video, not on a <video> tag.
+            if not media_url:
+                player = node.select_one(".tgme_widget_message_video_player")
+                if player:
+                    video_source = player.select_one(
+                        ".tgme_widget_message_video[src], video[src], source[src]"
+                    )
+                    if video_source:
+                        media_url = video_source.get("src")
+                        if media_url:
+                            media_type = "video"
+
+                    # Some preview layouts expose only a thumbnail.
+                    if not media_url:
+                        thumb = player.select_one(".tgme_widget_message_video_thumb")
+                        thumb_url = css_url(thumb.get("style", "")) if thumb else None
+                        if thumb_url:
+                            media_url = thumb_url
+                            media_type = "photo"
+
+            # Video stickers / animated media.
+            if not media_url:
+                sticker_video = node.select_one(
+                    ".tgme_widget_message_videosticker .js-videosticker_video[src], "
+                    ".js-videosticker_video[src]"
+                )
+                if sticker_video:
+                    media_url = sticker_video.get("src")
+                    if media_url:
+                        media_type = "video"
+
+            # Fallback for ordinary <video><source> markup.
+            if not media_url:
+                video = node.select_one("video[src], video source[src]")
+                if video:
+                    media_url = video.get("src")
+                    if media_url:
+                        media_type = "animation" if ".gif" in media_url.lower() else "video"
+
+            # Inline image fallback, excluding channel/user avatars.
+            if not media_url:
+                for img in node.select("img[src]"):
+                    if img.find_parent(
+                        class_=re.compile(
+                            r"(user_photo|author_photo|reply|forwarded_from)"
+                        )
+                    ):
+                        continue
+                    media_url = img.get("src")
+                    if media_url:
+                        media_type = "photo"
+                        break
+
+            if not caption and not media_url:
+                continue
+            posts.append({
+                "id": post_id,
+                "text": caption,
+                "media_url": media_url,
+                "media_type": media_type,
+                "source_url": "https://t.me/" + post_id,
+            })
+        except Exception as exc:
+            print(f"Skipping unsupported public post: {exc}")
             continue
-        posts.append({
-            "id": post_id,
-            "text": caption,
-            "media_url": media_url,
-            "media_type": media_type,
-            "source_url": "https://t.me/" + post_id,
-        })
     return posts[-limit:]
-
-
 def telegram_call(method, payload):
     data = json.dumps(payload).encode()
     request = urllib.request.Request(
