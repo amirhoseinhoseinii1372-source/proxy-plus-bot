@@ -2,24 +2,36 @@ import hashlib
 import json
 import os
 import random
+import re
 import socket
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
+from bs4 import BeautifulSoup
+
 SOURCE = "https://iwizard7.github.io/MTProxy_list/working.txt"
+CONTENT_SOURCE = "https://t.me/s/kafiha"
 STATE = Path("state.json")
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "@ProxyPlus_Free")
 COUNT = 10
 TCP_TIMEOUT = 3
 
-def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "ProxyPlusBot/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as response:
-        return response.read().decode("utf-8", errors="replace")
+
+def get_bytes(url, timeout=30):
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (compatible; ProxyPlusBot/1.0)"}
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return response.read()
+
+
+def get_text(url):
+    return get_bytes(url).decode("utf-8", errors="replace")
+
 
 def valid_link(line):
     line = line.strip()
@@ -38,6 +50,7 @@ def valid_link(line):
         return None
     return line
 
+
 def tcp_reachable(link):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
     host, port = q["server"][0], int(q["port"][0])
@@ -47,21 +60,135 @@ def tcp_reachable(link):
     except (OSError, ValueError):
         return False
 
+
+def extract_public_posts(limit=40):
+    """Read only content exposed on Telegram's public web preview."""
+    soup = BeautifulSoup(get_text(CONTENT_SOURCE), "html.parser")
+    posts = []
+    for node in soup.select("div.tgme_widget_message"):
+        post_id = node.get("data-post") or ""
+        if not post_id:
+            continue
+        text_node = node.select_one(".tgme_widget_message_text")
+        caption = text_node.get_text("\n", strip=True) if text_node else ""
+
+        media_url = None
+        media_type = None
+
+        photo = node.select_one(".tgme_widget_message_photo_wrap")
+        if photo:
+            style = photo.get("style", "")
+            match = re.search(r"url\(['\"]?(.*?)['\"]?\)", style)
+            if match:
+                media_url = match.group(1)
+                media_type = "photo"
+
+        if not media_url:
+            video = node.select_one("video")
+            if video:
+                media_url = video.get("src")
+                if not media_url:
+                    source = video.select_one("source[src]")
+                    media_url = source.get("src") if source else None
+                if media_url:
+                    media_type = "animation" if ".gif" in media_url.lower() else "video"
+
+        if not caption and not media_url:
+            continue
+        posts.append({
+            "id": post_id,
+            "text": caption,
+            "media_url": media_url,
+            "media_type": media_type,
+            "source_url": "https://t.me/" + post_id,
+        })
+    return posts[-limit:]
+
+
+def telegram_call(method, payload):
+    data = json.dumps(payload).encode()
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TOKEN}/{method}",
+        data=data,
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=45) as response:
+        result = json.loads(response.read().decode())
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram API error for {method}: {result}")
+    return result
+
+
+def proxy_html(chosen):
+    lines = ["", "<b>🔗 پروکسی‌های تلگرام | Proxy Plus</b>", ""]
+    for i, link in enumerate(chosen, 1):
+        lines.append(f'{i}. <a href="{escape(link, quote=True)}">اتصال به پروکسی</a>')
+    lines += [
+        "",
+        "🔄 بروزرسانی خودکار هر ۲ ساعت",
+        "⚠️ تست TCP تضمین‌کننده اتصال موفق تلگرام نیست. پروکسی عمومی است؛ برای اطلاعات حساس استفاده نکنید.",
+        "",
+        "🥀 @ProxyPlus_Free",
+    ]
+    return "\n".join(lines)
+
+
+def send_content_and_proxies(post, chosen):
+    content = (post.get("text") or "").strip()
+    source_line = f'\n\n< a href="{post["source_url"]}">منبع: @kafiha</a>'
+    source_line = source_line.replace("< a ", "<a ")
+    proxies = proxy_html(chosen)
+    text_content = escape(content) if content else "🌹 محتوای تازه از کانال کاف"
+    full_text = f"{text_content}{source_line}{proxies}"
+
+    media_url = post.get("media_url")
+    media_type = post.get("media_type")
+    if media_url and media_type in ("photo", "video", "animation"):
+        # Telegram captions are limited; keep the full proxy list readable.
+        caption = full_text[:1000]
+        method = {
+            "photo": "sendPhoto",
+            "video": "sendVideo",
+            "animation": "sendAnimation",
+        }[media_type]
+        field = {"photo": "photo", "video": "video", "animation": "animation"}[media_type]
+        try:
+            telegram_call(method, {
+                "chat_id": CHANNEL,
+                field: media_url,
+                "caption": caption,
+                "parse_mode": "HTML",
+            })
+            return
+        except Exception as exc:
+            print(f"Media send failed ({media_type}); falling back to text: {exc}")
+
+    telegram_call("sendMessage", {
+        "chat_id": CHANNEL,
+        "text": full_text[:4000],
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    })
+
+
 def main():
-    raw = get(SOURCE)
-    links = list(dict.fromkeys(x for line in raw.splitlines() if (x := valid_link(line))))
+    raw = get_text(SOURCE)
+    links = list(dict.fromkeys(
+        x for line in raw.splitlines() if (x := valid_link(line))
+    ))
     if not links:
         raise RuntimeError("No valid MTProto links were found; refusing to publish.")
 
-    state = json.loads(STATE.read_text()) if STATE.exists() else {"recent": []}
+    state = json.loads(STATE.read_text()) if STATE.exists() else {"recent": [], "recent_content": []}
     recent = set(state.get("recent", []))
-    fresh = [x for x in links if hashlib.sha256(x.encode()).hexdigest() not in recent]
+    fresh = [
+        x for x in links
+        if hashlib.sha256(x.encode()).hexdigest() not in recent
+    ]
     if not fresh:
         raise RuntimeError("No new proxies are available; skipping this publication.")
 
     random.SystemRandom().shuffle(fresh)
-
-    # Check TCP reachability only; this does not verify the MTProto handshake.
     with ThreadPoolExecutor(max_workers=40) as pool:
         results = list(pool.map(tcp_reachable, fresh))
     reachable = [link for link, ok in zip(fresh, results) if ok]
@@ -69,31 +196,26 @@ def main():
         raise RuntimeError("No new proxies passed the TCP reachability check; refusing to publish.")
     chosen = reachable[:COUNT]
 
-    lines = ["<b>🚀 پروکسی‌های تلگرام | Proxy Plus</b>", "",
-             "📡 پروکسی‌های جدید با پورت پاسخ‌گو (آزمایش اتصال TCP):", ""]
-    for i, link in enumerate(chosen, 1):
-        lines.append(f'{i}. <a href="{escape(link, quote=True)}">اتصال به پروکسی</a>')
-    lines += ["", "🔄 بروزرسانی خودکار هر ۲ ساعت",
-              "⚠️ تست TCP تضمین‌کننده اتصال موفق تلگرام نیست. پروکسی عمومی است؛ برای اطلاعات حساس استفاده نکنید."]
-    payload = json.dumps({
-        "chat_id": CHANNEL,
-        "text": "\n".join(lines),
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True
-    }).encode()
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-        data=payload,
-        headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode())
-    if not result.get("ok"):
-        raise RuntimeError(f"Telegram API error: {result}")
-    hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
-    state["recent"] = (state.get("recent", []) + hashes)[-100:]
+    posts = extract_public_posts()
+    recent_content = set(state.get("recent_content", []))
+    unused_posts = [post for post in posts if post["id"] not in recent_content]
+    if not unused_posts:
+        raise RuntimeError(
+            "No new public posts were found on @kafiha. Skipping to avoid repeating content."
+        )
+    post = random.SystemRandom().choice(unused_posts)
+
+    send_content_and_proxies(post, chosen)
+
+    proxy_hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
+    state["recent"] = (state.get("recent", []) + proxy_hashes)[-100:]
+    state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-200:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
-    print(f"Found {len(reachable)} new TCP-reachable proxies; published {len(chosen)}.")
+    print(
+        f"Published {len(chosen)} new TCP-reachable proxies with public @kafiha post "
+        f"{post['id']} (media={post['media_type'] or 'text'})."
+    )
+
 
 if __name__ == "__main__":
     main()
