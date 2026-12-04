@@ -314,7 +314,7 @@ def main():
     proxy_hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
     state["recent"] = (state.get("recent", []) + proxy_hashes)[-100:]
     if post["id"]:
-        state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-200:]
+        state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-12:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
     print(
         f"Published {len(chosen)} new TCP-reachable proxies {content_note} "
