@@ -66,11 +66,11 @@ def mtproto_reachable(link):
                 response_timeout=CHECK_RESPONSE_TIMEOUT,
             ),
         )
-        return bool(result.ok)
+        return (bool(result.ok), result.rtt_ms if result.ok else None)
     except Exception as exc:
         # Never log proxy URLs or secrets; only report a generic failed check.
         print(f"MTProto check failed safely: {type(exc).__name__}")
-        return False
+        return (False, None)
 
 
 def clean_post_text(text):
@@ -329,10 +329,18 @@ def main():
     random.SystemRandom().shuffle(fresh)
     with ThreadPoolExecutor(max_workers=25) as pool:
         results = list(pool.map(mtproto_reachable, fresh))
-    reachable = [link for link, ok in zip(fresh, results) if ok]
+    checked = [
+        (link, rtt_ms)
+        for link, (ok, rtt_ms) in zip(fresh, results)
+        if ok and rtt_ms is not None
+    ]
+    # Prefer the fastest proxies among those that completed a valid MTProto handshake.
+    checked.sort(key=lambda item: item[1])
+    reachable = [link for link, _ in checked]
     if not reachable:
         raise RuntimeError("No new proxies passed the MTProto protocol check; refusing to publish.")
     chosen = reachable[:COUNT]
+    chosen_rtts = [rtt for _, rtt in checked[:COUNT]]
 
     posts = extract_public_posts()
     media_counts = {}
@@ -400,6 +408,8 @@ def main():
         f"| پروکسی‌های جدید بررسی‌شده | {len(fresh)} |",
         f"| پروکسی‌های تأییدشده با پاسخ واقعی MTProto | {len(reachable)} |",
         f"| پروکسی‌های ردشده در آزمون MTProto | {len(fresh) - len(reachable)} |",
+        f"| میانگین زمان پاسخ پروکسی‌های منتخب | {sum(chosen_rtts) / len(chosen_rtts):.0f} میلی‌ثانیه |",
+        f"| سریع‌ترین زمان پاسخ | {min(chosen_rtts):.0f} میلی‌ثانیه |",
         f"| پروکسی‌های منتشرشده | {len(chosen)} |",
         f"| پست‌های عمومی بررسی‌شده | {len(posts)} |",
         f"| نوع محتوای منتشرشده | {post['media_type'] or 'text'} |",
