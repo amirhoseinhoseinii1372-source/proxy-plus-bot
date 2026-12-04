@@ -2,8 +2,8 @@ name: Publish Telegram proxies
 
 on:
   schedule:
-    # Every 30 minutes. GitHub cron is UTC.
-    - cron: "*/30 * * * *"
+    # Every 30 minutes, staggered away from the busiest hour boundaries.
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
