@@ -158,14 +158,14 @@ def send_content_and_proxies(post, chosen):
     content = (post.get("text") or "").strip()
     proxies = proxy_html(chosen)
     text_content = escape(content) if content else "🌹"
-    full_text = f"{text_content}{proxies}"
+    full_text = f"{text_content}\n\n{proxies.lstrip()}"
 
     media_url = post.get("media_url")
     media_type = post.get("media_type")
     if media_url and media_type in ("photo", "video", "animation"):
         # Telegram captions are limited; keep the full proxy list readable.
         short_content = escape(content[:160]) if content else "🌹 محتوای تازه از کانال کاف"
-        caption = f"{short_content}{proxies}"
+        caption = f"{short_content}\n\n{proxies.lstrip()}"
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
