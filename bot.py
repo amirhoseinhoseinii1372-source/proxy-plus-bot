@@ -57,7 +57,8 @@ def main():
     recent = set(state.get("recent", []))
     fresh = [x for x in links if hashlib.sha256(x.encode()).hexdigest() not in recent]
     if not fresh:
-        fresh = links
+        raise RuntimeError("No new proxies are available; skipping this publication.")
+
     random.SystemRandom().shuffle(fresh)
 
     # Check TCP reachability only; this does not verify the MTProto handshake.
@@ -65,11 +66,11 @@ def main():
         results = list(pool.map(tcp_reachable, fresh))
     reachable = [link for link, ok in zip(fresh, results) if ok]
     if not reachable:
-        raise RuntimeError("No proxies passed the TCP reachability check; refusing to publish.")
+        raise RuntimeError("No new proxies passed the TCP reachability check; refusing to publish.")
     chosen = reachable[:COUNT]
 
     lines = ["<b>🚀 پروکسی‌های تلگرام | Proxy Plus</b>", "",
-             "📡 پروکسی‌های دارای پورت پاسخ‌گو (آزمایش اتصال TCP):", ""]
+             "📡 پروکسی‌های جدید با پورت پاسخ‌گو (آزمایش اتصال TCP):", ""]
     for i, link in enumerate(chosen, 1):
         lines.append(f'{i}. <a href="{escape(link, quote=True)}">اتصال به پروکسی</a>')
     lines += ["", "🔄 بروزرسانی خودکار هر ۲ ساعت",
@@ -92,7 +93,7 @@ def main():
     hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
     state["recent"] = (state.get("recent", []) + hashes)[-100:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
-    print(f"Found {len(reachable)} TCP-reachable proxies; published {len(chosen)}.")
+    print(f"Found {len(reachable)} new TCP-reachable proxies; published {len(chosen)}.")
 
 if __name__ == "__main__":
     main()
