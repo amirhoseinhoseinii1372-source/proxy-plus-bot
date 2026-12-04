@@ -125,9 +125,6 @@ def proxy_html(chosen):
         lines.append(f'{i}. <a href="{escape(link, quote=True)}">اتصال به پروکسی</a>')
     lines += [
         "",
-        "🔄 بروزرسانی خودکار هر ۲ ساعت",
-        "⚠️ تست TCP تضمین‌کننده اتصال موفق تلگرام نیست. پروکسی عمومی است؛ برای اطلاعات حساس استفاده نکنید.",
-        "",
         "🥀 @ProxyPlus_Free",
     ]
     return "\n".join(lines)
@@ -135,18 +132,16 @@ def proxy_html(chosen):
 
 def send_content_and_proxies(post, chosen):
     content = (post.get("text") or "").strip()
-    source_line = f'\n\n< a href="{post["source_url"]}">منبع: @kafiha</a>'
-    source_line = source_line.replace("< a ", "<a ")
     proxies = proxy_html(chosen)
-    text_content = escape(content) if content else "🌹 محتوای تازه از کانال کاف"
-    full_text = f"{text_content}{source_line}{proxies}"
+    text_content = escape(content) if content else "🌹"
+    full_text = f"{text_content}{proxies}"
 
     media_url = post.get("media_url")
     media_type = post.get("media_type")
     if media_url and media_type in ("photo", "video", "animation"):
         # Telegram captions are limited; keep the full proxy list readable.
         short_content = escape(content[:160]) if content else "🌹 محتوای تازه از کانال کاف"
-        caption = f"{short_content}{source_line}{proxies}"
+        caption = f"{short_content}{proxies}"
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
