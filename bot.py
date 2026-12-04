@@ -62,27 +62,23 @@ def tcp_reachable(link):
 
 
 def clean_post_text(text):
-    """Remove trailing channel branding and author labels from public post text."""
+    """Remove channel handle and adjacent author/signature labels."""
     lines = [line.strip() for line in (text or "").splitlines()]
-    # The channel handle marks the end of the actual post. Remove it and
-    # the signature/author labels immediately before it, without touching
-    # the body of the post.
-    handle_positions = [i for i, line in enumerate(lines) if re.fullmatch(r"@kafiha", line, re.I)]
-    if handle_positions:
-        # Everything after the @kafiha marker is channel footer metadata.
-        end = handle_positions[-1]
-        start = end
-        # Remove short author/signature labels immediately before the handle.
-        while start > 0 and (
-            len(lines[start - 1]) <= 40
-            and not re.search(r"[.!؟،؛:]", lines[start - 1])
-            and len(lines[start - 1].split()) <= 4
-        ):
-            start -= 1
-        lines = lines[:start]
-    else:
-        lines = [line for line in lines if not re.fullmatch(r"(?:NiNa|@kafiha|Fatemeh|Artikal)", line, re.I)]
-    return "\n".join(line for line in lines if line).strip()
+    cleaned = []
+    for line in lines:
+        match = re.search(r"@kafiha\\b", line, re.I)
+        if match:
+            # If the signature is appended to the body (e.g. "text Nadi @kafiha"),
+            # preserve the body but remove the author name and channel handle.
+            prefix = line[:match.start()].rstrip()
+            prefix = re.sub(r"\\s+[^\\s]+$", "", prefix).rstrip()
+            if prefix:
+                cleaned.append(prefix)
+            break
+        if re.fullmatch(r"(?:NiNa|Fatemeh|Artikal|Nadi|💬|▪️|🔺)", line, re.I):
+            continue
+        cleaned.append(line)
+    return "\\n".join(line for line in cleaned if line).strip()
 
 
 def extract_public_posts(limit=40):
