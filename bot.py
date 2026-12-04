@@ -2,9 +2,10 @@ import hashlib
 import json
 import os
 import random
-import re
+import socket
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
@@ -13,6 +14,7 @@ STATE = Path("state.json")
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "@ProxyPlus_Free")
 COUNT = 10
+TCP_TIMEOUT = 3
 
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "ProxyPlusBot/1.0"})
@@ -36,6 +38,15 @@ def valid_link(line):
         return None
     return line
 
+def tcp_reachable(link):
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
+    host, port = q["server"][0], int(q["port"][0])
+    try:
+        with socket.create_connection((host, port), timeout=TCP_TIMEOUT):
+            return True
+    except (OSError, ValueError):
+        return False
+
 def main():
     raw = get(SOURCE)
     links = list(dict.fromkeys(x for line in raw.splitlines() if (x := valid_link(line))))
@@ -48,15 +59,21 @@ def main():
     if not fresh:
         fresh = links
     random.SystemRandom().shuffle(fresh)
-    chosen = fresh[:COUNT]
+
+    # Check TCP reachability only; this does not verify the MTProto handshake.
+    with ThreadPoolExecutor(max_workers=40) as pool:
+        results = list(pool.map(tcp_reachable, fresh))
+    reachable = [link for link, ok in zip(fresh, results) if ok]
+    if not reachable:
+        raise RuntimeError("No proxies passed the TCP reachability check; refusing to publish.")
+    chosen = reachable[:COUNT]
 
     lines = ["<b>🚀 پروکسی‌های تلگرام | Proxy Plus</b>", "",
-             "📡 فهرست به‌روزِ پروکسی‌های بررسی‌شده:",
-             ""]
+             "📡 پروکسی‌های دارای پورت پاسخ‌گو (آزمایش اتصال TCP):", ""]
     for i, link in enumerate(chosen, 1):
-        lines.append(f'{i}. <a href="{escape(link, quote=True)}">پروکسی</a>')
+        lines.append(f'{i}. <a href="{escape(link, quote=True)}">اتصال به پروکسی</a>')
     lines += ["", "🔄 بروزرسانی خودکار هر ۲ ساعت",
-              "⚠️ پروکسی عمومی است؛ برای اطلاعات حساس استفاده نکنید."]
+              "⚠️ تست TCP تضمین‌کننده اتصال موفق تلگرام نیست. پروکسی عمومی است؛ برای اطلاعات حساس استفاده نکنید."]
     payload = json.dumps({
         "chat_id": CHANNEL,
         "text": "\n".join(lines),
@@ -75,7 +92,7 @@ def main():
     hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
     state["recent"] = (state.get("recent", []) + hashes)[-100:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
-    print(f"Published {len(chosen)} proxies.")
+    print(f"Found {len(reachable)} TCP-reachable proxies; published {len(chosen)}.")
 
 if __name__ == "__main__":
     main()
