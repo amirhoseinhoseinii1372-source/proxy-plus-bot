@@ -335,7 +335,7 @@ def main():
         "",
         "> بررسی TCP فقط دسترسی‌پذیری پورت را می‌سنجد و تضمین اتصال کامل تلگرام نیست.",
     ]
-    summary = "\\n".join(summary_lines) + "\\n"
+    summary = "\n".join(summary_lines) + "\n"
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as report:
