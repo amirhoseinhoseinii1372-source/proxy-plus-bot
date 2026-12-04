@@ -6,6 +6,8 @@ on:
     - cron: "23,53 * * * *"
       timezone: "Asia/Tehran"
   workflow_dispatch:
+  repository_dispatch:
+    types: [scheduled-publish]
 
 permissions:
   contents: write
