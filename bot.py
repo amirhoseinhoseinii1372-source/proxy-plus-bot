@@ -62,28 +62,34 @@ def tcp_reachable(link):
 
 
 def clean_post_text(text):
-    """Remove trailing channel handles and standalone author-name signatures."""
+    """Remove trailing channel handles and author/signature metadata."""
     lines = [line.strip() for line in (text or "").splitlines()]
-    cleaned = []
-    for line in lines:
+
+    # Remove the channel handle and any author label immediately before it.
+    for i, line in enumerate(lines):
         match = re.search(r"@kafiha\b", line, re.I)
         if match:
             prefix = line[:match.start()].rstrip()
-            # Remove a one-word author label immediately before @kafiha.
             prefix = re.sub(r"\s+[A-Za-z][A-Za-z0-9_]{0,30}$", "", prefix).rstrip()
-            if prefix:
-                cleaned.append(prefix)
+            lines = lines[:i] + ([prefix] if prefix else [])
             break
-        cleaned.append(line)
 
-    # A final, standalone Latin-script name (e.g. "Lena") is a signature,
-    # not part of the Persian post body.
-    while cleaned and not cleaned[-1]:
-        cleaned.pop()
-    if cleaned and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", cleaned[-1]):
-        cleaned.pop()
+    while lines and not lines[-1]:
+        lines.pop()
 
-    return "\n".join(line for line in cleaned if line).strip()
+    # A trailing Latin-script author name signals a signature block.
+    if lines and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", lines[-1]):
+        lines.pop()
+        # Remove adjacent signature/reaction markers, but only with that signature.
+        while lines and (
+            re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", lines[-1])
+            or re.fullmatch(r"[\W_]+", lines[-1], re.UNICODE)
+        ):
+            lines.pop()
+        while lines and not lines[-1]:
+            lines.pop()
+
+    return "\n".join(line for line in lines if line).strip()
 
 def extract_public_posts(limit=40):
     """Read only content exposed on Telegram's public web preview."""
