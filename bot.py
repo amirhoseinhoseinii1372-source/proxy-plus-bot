@@ -220,14 +220,12 @@ def send_content_and_proxies(post, chosen):
     content = (post.get("text") or "").strip()
     proxies = proxy_html(chosen)
     text_content = escape(content) if content else "🌹"
-    full_text = f"{text_content}\n\n{proxies.lstrip()}"
 
     media_url = post.get("media_url")
     media_type = post.get("media_type")
     if media_url and media_type in ("photo", "video", "animation"):
-        # Telegram captions are limited; keep the full proxy list readable.
-        short_content = escape(content[:160]) if content else "🌹 محتوای تازه از کانال کاف"
-        caption = f"{short_content}\n\n{proxies.lstrip()}"
+        # Keep the media caption short and send the proxy list separately,
+        # avoiding Telegram's 1024-character media-caption limit.
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
@@ -235,24 +233,30 @@ def send_content_and_proxies(post, chosen):
         }[media_type]
         field = {"photo": "photo", "video": "video", "animation": "animation"}[media_type]
         try:
+            media_caption = text_content[:850]
             telegram_call(method, {
                 "chat_id": CHANNEL,
                 field: media_url,
-                "caption": caption,
+                "caption": media_caption,
                 "parse_mode": "HTML",
+            })
+            telegram_call("sendMessage", {
+                "chat_id": CHANNEL,
+                "text": proxies.lstrip(),
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
             })
             return
         except Exception as exc:
             print(f"Media send failed ({media_type}); falling back to text: {exc}")
 
+    full_text = f"{text_content}\n\n{proxies.lstrip()}"
     telegram_call("sendMessage", {
         "chat_id": CHANNEL,
         "text": full_text[:4000],
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     })
-
-
 def main():
     raw = get_text(SOURCE)
     links = list(dict.fromkeys(
