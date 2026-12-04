@@ -277,63 +277,28 @@ def send_content_and_proxies(post, chosen):
     content = (post.get("text") or "").strip()
     proxies = proxy_html(chosen)
     text_content = escape(content) if content else "🌹"
-
     media_url = post.get("media_url")
     media_type = post.get("media_type")
+    sent = []
     if media_type in ("video", "animation") and not media_url:
-        print("Video/GIF detected, but no direct media URL is exposed; omitting its text.")
-        telegram_call("sendMessage", {
-            "chat_id": CHANNEL,
-            "text": proxies.lstrip(),
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        })
-        return
-
+        raise RuntimeError("Selected video/GIF has no downloadable media URL.")
     if media_url and media_type in ("photo", "video", "animation"):
-        method = {
-            "photo": "sendPhoto",
-            "video": "sendVideo",
-            "animation": "sendAnimation",
-        }[media_type]
+        method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[media_type]
         field = {"photo": "photo", "video": "video", "animation": "animation"}[media_type]
-        try:
-            # For videos and GIFs, publish media without the post text/caption.
-            # For photos, retain the cleaned Persian text when available.
-            payload = {
-                "chat_id": CHANNEL,
-                field: media_url,
-            }
-            if media_type == "photo" and content:
-                payload["caption"] = text_content[:850]
-                payload["parse_mode"] = "HTML"
-            telegram_call(method, payload)
-            telegram_call("sendMessage", {
-                "chat_id": CHANNEL,
-                "text": proxies.lstrip(),
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            })
-            return
-        except Exception as exc:
-            print(f"Media send failed ({media_type}): {exc}")
-            if media_type in ("video", "animation"):
-                # Never include video/GIF post text in a fallback message.
-                telegram_call("sendMessage", {
-                    "chat_id": CHANNEL,
-                    "text": proxies.lstrip(),
-                    "parse_mode": "HTML",
-                    "disable_web_page_preview": True,
-                })
-                return
-
+        payload = {"chat_id": CHANNEL, field: media_url}
+        if media_type == "photo" and content:
+            payload["caption"] = text_content[:850]
+            payload["parse_mode"] = "HTML"
+        media_result = telegram_call(method, payload)
+        sent.append(media_result["result"])
+        proxy_result = telegram_call("sendMessage", {"chat_id": CHANNEL, "text": proxies.lstrip(), "parse_mode": "HTML", "disable_web_page_preview": True})
+        sent.append(proxy_result["result"])
+        return sent
     full_text = f"{text_content}\n\n{proxies.lstrip()}"
-    telegram_call("sendMessage", {
-        "chat_id": CHANNEL,
-        "text": full_text[:4000],
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    })
+    result = telegram_call("sendMessage", {"chat_id": CHANNEL, "text": full_text[:4000], "parse_mode": "HTML", "disable_web_page_preview": True})
+    sent.append(result["result"])
+    return sent
+
 def main():
     raw = get_text(SOURCE)
     links = list(dict.fromkeys(
