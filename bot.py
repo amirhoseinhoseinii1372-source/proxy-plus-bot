@@ -434,8 +434,17 @@ def main():
         and not post.get("media_url")
         and bool((post.get("text") or "").strip())
     ]
-    post = random.SystemRandom().choice(media_posts) if media_posts else (
-        random.SystemRandom().choice(text_only_posts) if text_only_posts else
+    # Keep the channel varied: when both kinds are available, randomly choose
+    # between a captioned media post and a text-only post instead of always
+    # preferring video/GIF/photo content.
+    available_groups = []
+    if media_posts:
+        available_groups.append(media_posts)
+    if text_only_posts:
+        available_groups.append(text_only_posts)
+    post = (
+        random.SystemRandom().choice(random.SystemRandom().choice(available_groups))
+        if available_groups else
         {"id": None, "text": "", "media_url": None, "media_type": None}
     )
 
