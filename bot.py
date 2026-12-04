@@ -1,5 +1,6 @@
 import hashlib
 import json
+import mimetypes
 import os
 import random
 import re
@@ -218,6 +219,57 @@ def extract_public_posts(limit=40):
     return posts[-limit:]
 _sent_requests = {}
 
+
+def telegram_upload_from_url(method, payload, field, media_url):
+    """Download media ourselves and upload it as multipart/form-data."""
+    media = get_bytes(media_url, timeout=60)
+    if not media:
+        raise RuntimeError("Downloaded media is empty.")
+    if len(media) > 50 * 1024 * 1024:
+        raise RuntimeError("Downloaded media exceeds Telegram's 50 MB upload limit.")
+
+    path = urllib.parse.urlparse(media_url).path
+    filename = Path(path).name or ("video.mp4" if field == "video" else "animation.gif")
+    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    boundary = "----ProxyPlus" + hashlib.sha256(media).hexdigest()[:24]
+    chunks = []
+
+    def add_field(name, value):
+        chunks.extend([
+            f"--{boundary}\r\n".encode(),
+            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode(),
+            str(value).encode("utf-8"),
+            b"\r\n",
+        ])
+
+    for name, value in payload.items():
+        if name != field:
+            add_field(name, value)
+
+    chunks.extend([
+        f"--{boundary}\r\n".encode(),
+        f'Content-Disposition: form-data; name="{field}"; filename="{filename}"\r\n'.encode(),
+        f"Content-Type: {content_type}\r\n\r\n".encode(),
+        media,
+        b"\r\n",
+        f"--{boundary}--\r\n".encode(),
+    ])
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TOKEN}/{method}",
+        data=b"".join(chunks),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Telegram upload failed for {method}: {exc.code} {body}") from exc
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram upload API error for {method}: {result}")
+    return result
+
+
 def telegram_call(method, payload):
     # Avoid sending the exact same payload twice during one workflow run.
     fingerprint = hashlib.sha256(
@@ -299,8 +351,19 @@ def send_content_and_proxies(post, chosen):
         if media_type == "photo" and content:
             payload["caption"] = text_content[:850]
             payload["parse_mode"] = "HTML"
-        media_result = telegram_call(method, payload)
-        sent.append(media_result["result"])
+        try:
+            if media_type in ("video", "animation"):
+                # Telegram often cannot fetch Telegram web-preview media URLs itself.
+                # Download on the runner and upload with multipart/form-data instead.
+                media_result = telegram_upload_from_url(method, payload, field, media_url)
+            else:
+                media_result = telegram_call(method, payload)
+            sent.append(media_result["result"])
+        except Exception as exc:
+            if media_type not in ("video", "animation"):
+                raise
+            # A failed/unsupported source video must not block the proxy publication.
+            print(f"Skipping unavailable source video safely: {type(exc).__name__}")
         proxy_result = telegram_call("sendMessage", {"chat_id": CHANNEL, "text": proxies.lstrip(), "parse_mode": "HTML", "disable_web_page_preview": True})
         sent.append(proxy_result["result"])
         return sent
