@@ -356,17 +356,16 @@ def send_content_and_proxies(post, chosen):
             payload["parse_mode"] = "HTML"
         try:
             if media_type in ("video", "animation"):
-                # Telegram often cannot fetch Telegram web-preview media URLs itself.
-                # Download on the runner and upload with multipart/form-data instead.
+                # Download and upload locally; Telegram may reject remote preview URLs.
                 media_result = telegram_upload_from_url(method, payload, field, media_url)
             else:
                 media_result = telegram_call(method, payload)
             sent.append(media_result["result"])
         except Exception as exc:
-            if media_type not in ("video", "animation"):
-                raise
-            # A failed/unsupported source video must not block the proxy publication.
-            print(f"Skipping unavailable source video safely: {type(exc).__name__}")
+            # If Telegram rejects media+caption, skip this entire media post.
+            # The caller will choose a text-only source post instead.
+            print(f"Skipping source media post safely: {type(exc).__name__}")
+            return None
         proxy_result = telegram_call("sendMessage", {"chat_id": CHANNEL, "text": proxies.lstrip(), "parse_mode": "HTML", "disable_web_page_preview": True})
         sent.append(proxy_result["result"])
         return sent
@@ -420,45 +419,68 @@ def main():
     recent_content = set(state.get("recent_content", []))
     unused_posts = [post for post in posts if post["id"] not in recent_content]
 
-    # Never choose a video/GIF placeholder when Telegram's public preview
-    # does not expose a downloadable media URL: that would create a proxies-only
-    # post while silently dropping the accompanying content.
-    usable_posts = [
+    # Prefer media posts only when they have both a caption and a downloadable
+    # media URL. If Telegram rejects the combined media+caption upload, fall back
+    # to a genuinely text-only post (no photo/video/GIF attachment).
+    media_posts = [
         post for post in unused_posts
-        if (
-            post.get("media_url")
-            or (
-                post.get("media_type") not in ("video", "animation")
-                and bool((post.get("text") or "").strip())
-            )
-        )
+        if post.get("media_type") in ("photo", "video", "animation")
+        and post.get("media_url")
+        and bool((post.get("text") or "").strip())
     ]
-    if usable_posts:
-        media_posts = [
-            post for post in usable_posts
-            if post.get("media_url") and post.get("media_type") in ("photo", "video", "animation")
-        ]
-        post = random.SystemRandom().choice(media_posts or usable_posts)
-        content_note = f"with public @kafiha post {post['id']}"
-    else:
-        # Do not select an unpublishable video/GIF or mark it as used.
-        post = {"id": None, "text": "", "media_url": None, "media_type": None}
-        content_note = "without a usable new @kafiha post (preview exposed no publishable content)"
+    text_only_posts = [
+        post for post in unused_posts
+        if not post.get("media_type")
+        and not post.get("media_url")
+        and bool((post.get("text") or "").strip())
+    ]
+    post = random.SystemRandom().choice(media_posts) if media_posts else (
+        random.SystemRandom().choice(text_only_posts) if text_only_posts else
+        {"id": None, "text": "", "media_url": None, "media_type": None}
+    )
 
     proxy_hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
-    batch_key = hashlib.sha256(json.dumps({"channel": CHANNEL, "post_id": post.get("id"), "proxy_hashes": proxy_hashes}, sort_keys=True).encode()).hexdigest()
     published_batches = state.get("published_batches", {})
-    if batch_key in published_batches:
-        print("Duplicate publication batch detected; skipped sending it again.")
-        sent_messages = []
-        duplicate_status = "duplicate batch skipped; no extra message sent"
-    else:
-        sent_messages = send_content_and_proxies(post, chosen)
-        published_batches[batch_key] = [{"message_id": item.get("message_id"), "chat_id": item.get("chat", {}).get("id"), "date": item.get("date")} for item in sent_messages if item.get("message_id") is not None]
-        if len(published_batches) > 100:
-            for old_key in list(published_batches)[:-100]:
-                published_batches.pop(old_key, None)
-        duplicate_status = "no duplicate batch found"
+    sent_messages = []
+    duplicate_status = "no duplicate batch found"
+
+    # Try media+caption first. On any failure, do not publish that media item;
+    # choose a source post that has no attachment and publish its text instead.
+    if post.get("media_type") and post.get("id"):
+        media_batch_key = hashlib.sha256(json.dumps({"channel": CHANNEL, "post_id": post.get("id"), "proxy_hashes": proxy_hashes}, sort_keys=True).encode()).hexdigest()
+        if media_batch_key in published_batches:
+            print("Duplicate media publication batch detected; skipped sending it again.")
+            duplicate_status = "duplicate batch skipped; no extra message sent"
+        else:
+            sent_messages = send_content_and_proxies(post, chosen)
+            if sent_messages is None:
+                post = random.SystemRandom().choice(text_only_posts) if text_only_posts else {
+                    "id": None, "text": "", "media_url": None, "media_type": None
+                }
+                print("Media post rejected; falling back to a text-only source post.")
+            else:
+                published_batches[media_batch_key] = [
+                    {"message_id": item.get("message_id"), "chat_id": item.get("chat", {}).get("id"), "date": item.get("date")}
+                    for item in sent_messages if item.get("message_id") is not None
+                ]
+
+    batch_key = hashlib.sha256(json.dumps({"channel": CHANNEL, "post_id": post.get("id"), "proxy_hashes": proxy_hashes}, sort_keys=True).encode()).hexdigest()
+    if not sent_messages:
+        if batch_key in published_batches:
+            print("Duplicate publication batch detected; skipped sending it again.")
+            duplicate_status = "duplicate batch skipped; no extra message sent"
+        else:
+            sent_messages = send_content_and_proxies(post, chosen)
+            if sent_messages is None:
+                raise RuntimeError("Could not publish selected text-only post.")
+            published_batches[batch_key] = [
+                {"message_id": item.get("message_id"), "chat_id": item.get("chat", {}).get("id"), "date": item.get("date")}
+                for item in sent_messages if item.get("message_id") is not None
+            ]
+
+    if len(published_batches) > 100:
+        for old_key in list(published_batches)[:-100]:
+            published_batches.pop(old_key, None)
     state["published_batches"] = published_batches
     state["recent"] = (state.get("recent", []) + proxy_hashes)[-100:]
     if post["id"]:
