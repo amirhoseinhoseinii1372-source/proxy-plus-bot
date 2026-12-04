@@ -220,6 +220,30 @@ def extract_public_posts(limit=40):
 _sent_requests = {}
 
 
+def telegram_api_open(request, timeout, method):
+    """Retry temporary connection resets before Telegram's HTTPS request completes."""
+    for attempt in range(3):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError:
+            # Telegram returned an HTTP response; preserve its explicit result.
+            raise
+        except urllib.error.URLError as exc:
+            reason = exc.reason
+            transient = isinstance(
+                reason,
+                (ConnectionResetError, TimeoutError, socket.timeout, socket.gaierror),
+            )
+            if not transient or attempt >= 2:
+                raise
+            wait = 2 ** (attempt + 1)
+            print(
+                f"Temporary Telegram network error for {method}; "
+                f"retrying in {wait}s (attempt {attempt + 2}/3)."
+            )
+            time.sleep(wait)
+
+
 def telegram_upload_from_url(method, payload, field, media_url):
     """Download media ourselves and upload it as multipart/form-data."""
     media = get_bytes(media_url, timeout=60)
@@ -260,7 +284,7 @@ def telegram_upload_from_url(method, payload, field, media_url):
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=90) as response:
+        with telegram_api_open(request, timeout=90, method=method) as response:
             result = json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -291,7 +315,7 @@ def telegram_call(method, payload):
     # because Telegram explicitly rejected that request.
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=45) as response:
+            with telegram_api_open(request, timeout=45, method=method) as response:
                 result = json.loads(response.read().decode())
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
