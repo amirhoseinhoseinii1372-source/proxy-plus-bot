@@ -2,8 +2,8 @@ name: Publish Telegram proxies
 
 on:
   schedule:
-    # Every 30 minutes, staggered away from the busiest hour boundaries.
-    - cron: "7,37 * * * *"
+    # Every 30 minutes. UTC :17/:47 = Iran time :47/:17.
+    - cron: "17,47 * * * *"
   workflow_dispatch:
 
 permissions:
