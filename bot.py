@@ -62,7 +62,7 @@ def tcp_reachable(link):
 
 
 def clean_post_text(text):
-    """Remove trailing channel handles and author/signature metadata."""
+    """Remove trailing channel handles, author signatures, and reaction-only lines."""
     lines = [line.strip() for line in (text or "").splitlines()]
 
     # Remove the channel handle and any author label immediately before it.
@@ -74,8 +74,17 @@ def clean_post_text(text):
             lines = lines[:i] + ([prefix] if prefix else [])
             break
 
-    while lines and not lines[-1]:
+    # Remove the known signature shown in the sample post.
+    while lines and lines[-1].casefold() == "the t":
         lines.pop()
+
+    # Strip trailing reaction-only lines, without touching emojis in the post body.
+    while lines:
+        tail = lines[-1].strip()
+        if not tail or re.fullmatch(r"[\W_]+", tail, re.UNICODE):
+            lines.pop()
+            continue
+        break
 
     # Remove a trailing Latin-script author name (up to four words).
     if lines and re.fullmatch(
@@ -83,15 +92,11 @@ def clean_post_text(text):
         lines[-1],
     ):
         lines.pop()
-        # Remove adjacent reaction / signature markers such as 💬 or 🤭.
         while lines and (
             re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", lines[-1])
             or re.fullmatch(r"[\W_]+", lines[-1], re.UNICODE)
         ):
             lines.pop()
-
-    while lines and not lines[-1]:
-        lines.pop()
 
     return "\n".join(line for line in lines if line).strip()
 def css_url(style):
