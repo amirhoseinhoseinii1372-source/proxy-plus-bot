@@ -317,6 +317,30 @@ def main():
     if post["id"]:
         state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-12:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    summary_lines = [
+        "## Proxy Plus — گزارش اجرای ربات",
+        "",
+        "| شاخص | مقدار |",
+        "|---|---:|",
+        f"| کل لینک‌های معتبر دریافت‌شده | {len(links)} |",
+        f"| پروکسی‌های تکراریِ اخیر | {len(links) - len(fresh)} |",
+        f"| پروکسی‌های جدید بررسی‌شده | {len(fresh)} |",
+        f"| پروکسی‌های دارای پورت در دسترس | {len(reachable)} |",
+        f"| پروکسی‌های ردشده در بررسی TCP | {len(fresh) - len(reachable)} |",
+        f"| پروکسی‌های منتشرشده | {len(chosen)} |",
+        f"| پست‌های عمومی بررسی‌شده | {len(posts)} |",
+        f"| نوع محتوای منتشرشده | {post['media_type'] or 'text'} |",
+        "",
+        f"وضعیت: انتشار موفق — {content_note}.",
+        "",
+        "> بررسی TCP فقط دسترسی‌پذیری پورت را می‌سنجد و تضمین اتصال کامل تلگرام نیست.",
+    ]
+    summary = "\\n".join(summary_lines) + "\\n"
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as report:
+            report.write(summary)
+    print(summary)
     print(
         f"Published {len(chosen)} new TCP-reachable proxies {content_note} "
         f"(media={post['media_type'] or 'text'})."
