@@ -65,21 +65,20 @@ def clean_post_text(text):
     """Remove channel handle and adjacent author/signature labels."""
     lines = [line.strip() for line in (text or "").splitlines()]
     cleaned = []
+    signatures = {"nazin2023", "naz in2023", "nadi", "nina", "fatemeh", "artikal"}
     for line in lines:
-        match = re.search(r"@kafiha\\b", line, re.I)
+        if re.fullmatch(r"(?:NiNa|Fatemeh|Artikal|Nadi|nazin2023|naz in2023|💬|▪️|🔺)", line, re.I):
+            continue
+        match = re.search(r"@kafiha\b", line, re.I)
         if match:
-            # If the signature is appended to the body (e.g. "text Nadi @kafiha"),
-            # preserve the body but remove the author name and channel handle.
+            # Remove an author label immediately before the channel handle.
             prefix = line[:match.start()].rstrip()
-            prefix = re.sub(r"\\s+[^\\s]+$", "", prefix).rstrip()
+            prefix = re.sub(r"\s+[^\s]+$", "", prefix).rstrip()
             if prefix:
                 cleaned.append(prefix)
             break
-        if re.fullmatch(r"(?:NiNa|Fatemeh|Artikal|Nadi|💬|▪️|🔺)", line, re.I):
-            continue
         cleaned.append(line)
-    return "\\n".join(line for line in cleaned if line).strip()
-
+    return "\n".join(line for line in cleaned if line).strip()
 
 def extract_public_posts(limit=40):
     """Read only content exposed on Telegram's public web preview."""
