@@ -370,16 +370,31 @@ def main():
     )
     recent_content = set(state.get("recent_content", []))
     unused_posts = [post for post in posts if post["id"] not in recent_content]
-    if unused_posts:
-        # Prefer an unseen photo/video post so media publishing is exercised.
-        media_posts = [post for post in unused_posts if post.get("media_url")]
-        post = random.SystemRandom().choice(media_posts or unused_posts)
+
+    # Never choose a video/GIF placeholder when Telegram's public preview
+    # does not expose a downloadable media URL: that would create a proxies-only
+    # post while silently dropping the accompanying content.
+    usable_posts = [
+        post for post in unused_posts
+        if (
+            post.get("media_url")
+            or (
+                post.get("media_type") not in ("video", "animation")
+                and bool((post.get("text") or "").strip())
+            )
+        )
+    ]
+    if usable_posts:
+        media_posts = [
+            post for post in usable_posts
+            if post.get("media_url") and post.get("media_type") in ("photo", "video", "animation")
+        ]
+        post = random.SystemRandom().choice(media_posts or usable_posts)
         content_note = f"with public @kafiha post {post['id']}"
     else:
-        # Do not fail the whole run just because the public preview has no unseen posts.
-        # Publish the fresh proxies without repeating old channel content.
+        # Do not select an unpublishable video/GIF or mark it as used.
         post = {"id": None, "text": "", "media_url": None, "media_type": None}
-        content_note = "without a new @kafiha post (all visible posts were already used)"
+        content_note = "without a usable new @kafiha post (preview exposed no publishable content)"
 
     send_content_and_proxies(post, chosen)
 
