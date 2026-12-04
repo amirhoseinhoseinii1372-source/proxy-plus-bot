@@ -12,6 +12,7 @@ on:
       - main
     paths:
       - ".github/workflows/publish.yml"
+      - "bot.py"
 
 permissions:
   contents: write
