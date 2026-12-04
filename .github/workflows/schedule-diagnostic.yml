@@ -2,8 +2,7 @@ name: Schedule trigger diagnostic
 
 on:
   schedule:
-    - cron: "30,35 * * * *"
-      timezone: "Asia/Tehran"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:
