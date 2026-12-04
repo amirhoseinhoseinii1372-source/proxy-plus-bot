@@ -393,6 +393,8 @@ def main():
         f"| پروکسی‌های منتشرشده | {len(chosen)} |",
         f"| پست‌های عمومی بررسی‌شده | {len(posts)} |",
         f"| نوع محتوای منتشرشده | {post['media_type'] or 'text'} |",
+        f"| وضعیت کنترل تکرار | {duplicate_status} |",
+        f"| تعداد شناسه پیام‌های ثبت‌شده | {len(sent_messages)} |",
         "",
         f"وضعیت: انتشار موفق — {content_note}.",
         "",
