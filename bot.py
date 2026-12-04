@@ -13,6 +13,7 @@ from html import escape, unescape
 from pathlib import Path
 
 from bs4 import BeautifulSoup
+from mtproxy_checker import CheckOptions, check_proxy
 
 SOURCE = "https://iwizard7.github.io/MTProxy_list/working.txt"
 CONTENT_SOURCE = "https://t.me/s/kafiha"
@@ -20,7 +21,8 @@ STATE = Path("state.json")
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "@ProxyPlus_Free")
 COUNT = 10
-TCP_TIMEOUT = 3
+CHECK_CONNECT_TIMEOUT = 3.0
+CHECK_RESPONSE_TIMEOUT = 4.0
 
 
 def get_bytes(url, timeout=30):
@@ -53,13 +55,21 @@ def valid_link(line):
     return line
 
 
-def tcp_reachable(link):
-    q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
-    host, port = q["server"][0], int(q["port"][0])
+def mtproto_reachable(link):
+    """Verify a real MTProxy handshake and Telegram resPQ response without login."""
     try:
-        with socket.create_connection((host, port), timeout=TCP_TIMEOUT):
-            return True
-    except (OSError, ValueError):
+        result = check_proxy(
+            link,
+            CheckOptions(
+                mode="auto",
+                connect_timeout=CHECK_CONNECT_TIMEOUT,
+                response_timeout=CHECK_RESPONSE_TIMEOUT,
+            ),
+        )
+        return bool(result.ok)
+    except Exception as exc:
+        # Never log proxy URLs or secrets; only report a generic failed check.
+        print(f"MTProto check failed safely: {type(exc).__name__}")
         return False
 
 
@@ -317,11 +327,11 @@ def main():
         raise RuntimeError("No new proxies are available; skipping this publication.")
 
     random.SystemRandom().shuffle(fresh)
-    with ThreadPoolExecutor(max_workers=40) as pool:
-        results = list(pool.map(tcp_reachable, fresh))
+    with ThreadPoolExecutor(max_workers=25) as pool:
+        results = list(pool.map(mtproto_reachable, fresh))
     reachable = [link for link, ok in zip(fresh, results) if ok]
     if not reachable:
-        raise RuntimeError("No new proxies passed the TCP reachability check; refusing to publish.")
+        raise RuntimeError("No new proxies passed the MTProto protocol check; refusing to publish.")
     chosen = reachable[:COUNT]
 
     posts = extract_public_posts()
@@ -388,8 +398,8 @@ def main():
         f"| کل لینک‌های معتبر دریافت‌شده | {len(links)} |",
         f"| پروکسی‌های تکراریِ اخیر | {len(links) - len(fresh)} |",
         f"| پروکسی‌های جدید بررسی‌شده | {len(fresh)} |",
-        f"| پروکسی‌های دارای پورت در دسترس | {len(reachable)} |",
-        f"| پروکسی‌های ردشده در بررسی TCP | {len(fresh) - len(reachable)} |",
+        f"| پروکسی‌های تأییدشده با پاسخ واقعی MTProto | {len(reachable)} |",
+        f"| پروکسی‌های ردشده در آزمون MTProto | {len(fresh) - len(reachable)} |",
         f"| پروکسی‌های منتشرشده | {len(chosen)} |",
         f"| پست‌های عمومی بررسی‌شده | {len(posts)} |",
         f"| نوع محتوای منتشرشده | {post['media_type'] or 'text'} |",
@@ -398,7 +408,7 @@ def main():
         "",
         f"وضعیت: انتشار موفق — {content_note}.",
         "",
-        "> بررسی TCP فقط دسترسی‌پذیری پورت را می‌سنجد و تضمین اتصال کامل تلگرام نیست.",
+        "> آزمون MTProto با دست‌دهی پروکسی و دریافت پاسخ معتبر resPQ از تلگرام انجام می‌شود؛ بدون ورود به حساب کاربری.",
     ]
     summary = "\n".join(summary_lines) + "\n"
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -407,7 +417,7 @@ def main():
             report.write(summary)
     print(summary)
     print(
-        f"Published {len(chosen)} new TCP-reachable proxies {content_note} "
+        f"Published {len(chosen)} new MTProto-verified proxies {content_note} "
         f"(media={post['media_type'] or 'text'})."
     )
 
