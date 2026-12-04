@@ -2,9 +2,16 @@ name: Publish Telegram proxies
 
 on:
   schedule:
-    # Every 30 minutes. UTC :17/:47 = Iran time :47/:17.
+    # Tehran local time: every hour at :17 and :47.
     - cron: "17,47 * * * *"
+      timezone: "Asia/Tehran"
   workflow_dispatch:
+  # Run once when this schedule file is changed, to verify the workflow path.
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/publish.yml"
 
 permissions:
   contents: write
