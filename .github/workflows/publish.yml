@@ -6,13 +6,6 @@ on:
     - cron: "17,47 * * * *"
       timezone: "Asia/Tehran"
   workflow_dispatch:
-  # Run once when this schedule file is changed, to verify the workflow path.
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/publish.yml"
-      - "bot.py"
 
 permissions:
   contents: write
