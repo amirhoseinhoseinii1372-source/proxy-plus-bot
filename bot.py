@@ -69,13 +69,19 @@ def clean_post_text(text):
     # the body of the post.
     handle_positions = [i for i, line in enumerate(lines) if re.fullmatch(r"@kafiha", line, re.I)]
     if handle_positions:
+        # Everything after the @kafiha marker is channel footer metadata.
         end = handle_positions[-1]
         start = end
-        while start > 0 and re.fullmatch(r"(?:NiNa|Fatemeh|💬|▪️|🔺)?", lines[start - 1], re.I):
+        # Remove short author/signature labels immediately before the handle.
+        while start > 0 and (
+            len(lines[start - 1]) <= 40
+            and not re.search(r"[.!؟،؛:]", lines[start - 1])
+            and len(lines[start - 1].split()) <= 4
+        ):
             start -= 1
         lines = lines[:start]
     else:
-        lines = [line for line in lines if not re.fullmatch(r"(?:NiNa|@kafiha|Fatemeh)", line, re.I)]
+        lines = [line for line in lines if not re.fullmatch(r"(?:NiNa|@kafiha|Fatemeh|Artikal)", line, re.I)]
     return "\n".join(line for line in lines if line).strip()
 
 
