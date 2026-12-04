@@ -67,29 +67,30 @@ def clean_post_text(text):
 
     # Remove the channel handle and any author label immediately before it.
     for i, line in enumerate(lines):
-        match = re.search(r"@kafiha\b", line, re.I)
+        match = re.search(r"@kafiha\\b", line, re.I)
         if match:
             prefix = line[:match.start()].rstrip()
-            prefix = re.sub(r"\s+[A-Za-z][A-Za-z0-9_]{0,30}$", "", prefix).rstrip()
+            prefix = re.sub(r"\\s+[A-Za-z][A-Za-z0-9_]{0,30}$", "", prefix).rstrip()
             lines = lines[:i] + ([prefix] if prefix else [])
             break
 
     while lines and not lines[-1]:
         lines.pop()
 
-    # A trailing Latin-script author name signals a signature block.
-    if lines and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", lines[-1]):
+    # Remove a final Latin-script signature, including multi-word names.
+    # Only treat it as a signature when it occupies its own trailing line.
+    if lines and re.fullmatch(r"[A-Za-z][A-Za-z0-9'’._-]*(?:\\s+[A-Za-z][A-Za-z0-9'’._-]*){0,3}", lines[-1]):
         lines.pop()
-        # Remove adjacent signature/reaction markers, but only with that signature.
+        # Remove adjacent reaction / signature markers such as 💬 or 🤭.
         while lines and (
             re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", lines[-1])
-            or re.fullmatch(r"[\W_]+", lines[-1], re.UNICODE)
+            or re.fullmatch(r"[\\W_]+", lines[-1], re.UNICODE)
         ):
             lines.pop()
         while lines and not lines[-1]:
             lines.pop()
 
-    return "\n".join(line for line in lines if line).strip()
+    return "\\n".join(line for line in lines if line).strip()
 
 def extract_public_posts(limit=40):
     """Read only content exposed on Telegram's public web preview."""
