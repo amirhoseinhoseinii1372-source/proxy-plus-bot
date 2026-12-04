@@ -443,6 +443,7 @@ def main():
     published_batches = state.get("published_batches", {})
     sent_messages = []
     duplicate_status = "no duplicate batch found"
+    rejected_media_post_id = None
 
     # Try media+caption first. On any failure, do not publish that media item;
     # choose a source post that has no attachment and publish its text instead.
@@ -454,6 +455,7 @@ def main():
         else:
             sent_messages = send_content_and_proxies(post, chosen)
             if sent_messages is None:
+                rejected_media_post_id = post.get("id")
                 post = random.SystemRandom().choice(text_only_posts) if text_only_posts else {
                     "id": None, "text": "", "media_url": None, "media_type": None
                 }
@@ -483,8 +485,12 @@ def main():
             published_batches.pop(old_key, None)
     state["published_batches"] = published_batches
     state["recent"] = (state.get("recent", []) + proxy_hashes)[-100:]
-    if post["id"]:
-        state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-12:]
+    used_content_ids = [
+        content_id for content_id in (rejected_media_post_id, post.get("id"))
+        if content_id
+    ]
+    if used_content_ids:
+        state["recent_content"] = (state.get("recent_content", []) + used_content_ids)[-12:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
     summary_lines = [
         "## Proxy Plus — گزارش اجرای ربات",
