@@ -132,14 +132,14 @@ def extract_public_posts(limit=40):
             preview_text = node.get_text(" ", strip=True)
             has_video_placeholder = (
                 "This media is not supported in your browser" in preview_text
-                and re.search(r"\\b\\d{1,2}:\\d{2}\\b", preview_text)
+                and re.search(r"\b\d{1,2}:\d{2}\b", preview_text)
             )
             if video_player or has_video_placeholder:
                 media_type = "video"
 
             # Standard photo posts.
             photo = node.select_one(".tgme_widget_message_photo_wrap")
-            if photo:
+            if photo and media_type != "video":
                 media_url = css_url(photo.get("style", ""))
                 if media_url:
                     media_type = "photo"
