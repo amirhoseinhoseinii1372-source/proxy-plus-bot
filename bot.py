@@ -62,22 +62,27 @@ def tcp_reachable(link):
 
 
 def clean_post_text(text):
-    """Remove channel handle and adjacent author/signature labels."""
+    """Remove trailing channel handles and standalone author-name signatures."""
     lines = [line.strip() for line in (text or "").splitlines()]
     cleaned = []
-    signatures = {"nazin2023", "naz in2023", "nadi", "nina", "fatemeh", "artikal"}
     for line in lines:
-        if re.fullmatch(r"(?:NiNa|Fatemeh|Artikal|Nadi|nazin2023|naz in2023|💬|▪️|🔺)", line, re.I):
-            continue
         match = re.search(r"@kafiha\b", line, re.I)
         if match:
-            # Remove an author label immediately before the channel handle.
             prefix = line[:match.start()].rstrip()
-            prefix = re.sub(r"\s+[^\s]+$", "", prefix).rstrip()
+            # Remove a one-word author label immediately before @kafiha.
+            prefix = re.sub(r"\s+[A-Za-z][A-Za-z0-9_]{0,30}$", "", prefix).rstrip()
             if prefix:
                 cleaned.append(prefix)
             break
         cleaned.append(line)
+
+    # A final, standalone Latin-script name (e.g. "Lena") is a signature,
+    # not part of the Persian post body.
+    while cleaned and not cleaned[-1]:
+        cleaned.pop()
+    if cleaned and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,30}", cleaned[-1]):
+        cleaned.pop()
+
     return "\n".join(line for line in cleaned if line).strip()
 
 def extract_public_posts(limit=40):
