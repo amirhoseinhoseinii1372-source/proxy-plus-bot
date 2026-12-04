@@ -2,7 +2,7 @@ name: Publish Telegram proxies
 
 on:
   schedule:
-    # Every 30 minutes, staggered to avoid GitHub top-of-hour congestion (Tehran local time).
+    # Every hour at :00 and :30 (Tehran local time).
     - cron: "0,30 * * * *"
       timezone: "Asia/Tehran"
   workflow_dispatch:
