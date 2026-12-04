@@ -361,9 +361,21 @@ def main():
         post = {"id": None, "text": "", "media_url": None, "media_type": None}
         content_note = "without a usable new @kafiha post (preview exposed no publishable content)"
 
-    send_content_and_proxies(post, chosen)
-
     proxy_hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
+    batch_key = hashlib.sha256(json.dumps({"channel": CHANNEL, "post_id": post.get("id"), "proxy_hashes": proxy_hashes}, sort_keys=True).encode()).hexdigest()
+    published_batches = state.get("published_batches", {})
+    if batch_key in published_batches:
+        print("Duplicate publication batch detected; skipped sending it again.")
+        sent_messages = []
+        duplicate_status = "duplicate batch skipped; no extra message sent"
+    else:
+        sent_messages = send_content_and_proxies(post, chosen)
+        published_batches[batch_key] = [{"message_id": item.get("message_id"), "chat_id": item.get("chat", {}).get("id"), "date": item.get("date")} for item in sent_messages if item.get("message_id") is not None]
+        if len(published_batches) > 100:
+            for old_key in list(published_batches)[:-100]:
+                published_batches.pop(old_key, None)
+        duplicate_status = "no duplicate batch found"
+    state["published_batches"] = published_batches
     state["recent"] = (state.get("recent", []) + proxy_hashes)[-100:]
     if post["id"]:
         state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-12:]
