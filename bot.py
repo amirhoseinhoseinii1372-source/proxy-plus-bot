@@ -229,8 +229,6 @@ def send_content_and_proxies(post, chosen):
     media_url = post.get("media_url")
     media_type = post.get("media_type")
     if media_url and media_type in ("photo", "video", "animation"):
-        # Keep the media caption short and send the proxy list separately,
-        # avoiding Telegram's 1024-character media-caption limit.
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
@@ -238,13 +236,16 @@ def send_content_and_proxies(post, chosen):
         }[media_type]
         field = {"photo": "photo", "video": "video", "animation": "animation"}[media_type]
         try:
-            media_caption = text_content[:850]
-            telegram_call(method, {
+            # For videos and GIFs, publish media without the post text/caption.
+            # For photos, retain the cleaned Persian text when available.
+            payload = {
                 "chat_id": CHANNEL,
                 field: media_url,
-                "caption": media_caption,
-                "parse_mode": "HTML",
-            })
+            }
+            if media_type == "photo" and content:
+                payload["caption"] = text_content[:850]
+                payload["parse_mode"] = "HTML"
+            telegram_call(method, payload)
             telegram_call("sendMessage", {
                 "chat_id": CHANNEL,
                 "text": proxies.lstrip(),
