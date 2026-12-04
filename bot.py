@@ -348,8 +348,11 @@ def send_content_and_proxies(post, chosen):
         method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[media_type]
         field = {"photo": "photo", "video": "video", "animation": "animation"}[media_type]
         payload = {"chat_id": CHANNEL, field: media_url}
-        if media_type == "photo" and content:
-            payload["caption"] = text_content[:850]
+        # Telegram supports captions for photos, videos, and animations.
+        # Keep the cleaned source text attached to the media instead of dropping
+        # it for video/GIF posts.
+        if content:
+            payload["caption"] = text_content[:950]
             payload["parse_mode"] = "HTML"
         try:
             if media_type in ("video", "animation"):
