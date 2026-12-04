@@ -279,10 +279,20 @@ def main():
     chosen = reachable[:COUNT]
 
     posts = extract_public_posts()
+    media_counts = {}
+    for item in posts:
+        if item.get("media_type"):
+            media_counts[item["media_type"]] = media_counts.get(item["media_type"], 0) + 1
+    print(
+        f"Public preview scan: {len(posts)} posts; "
+        f"media found: {media_counts or 'none'}."
+    )
     recent_content = set(state.get("recent_content", []))
     unused_posts = [post for post in posts if post["id"] not in recent_content]
     if unused_posts:
-        post = random.SystemRandom().choice(unused_posts)
+        # Prefer an unseen photo/video post so media publishing is exercised.
+        media_posts = [post for post in unused_posts if post.get("media_url")]
+        post = random.SystemRandom().choice(media_posts or unused_posts)
         content_note = f"with public @kafiha post {post['id']}"
     else:
         # Do not fail the whole run just because the public preview has no unseen posts.
