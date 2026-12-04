@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Never let scheduled and manual runs publish to the channel concurrently.
+concurrency:
+  group: proxy-plus-channel-publishing
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
