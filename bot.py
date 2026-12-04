@@ -4,6 +4,8 @@ import os
 import random
 import re
 import socket
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -204,18 +206,60 @@ def extract_public_posts(limit=40):
             print(f"Skipping unsupported public post: {exc}")
             continue
     return posts[-limit:]
+_sent_requests = {}
+
 def telegram_call(method, payload):
+    # Avoid sending the exact same payload twice during one workflow run.
+    fingerprint = hashlib.sha256(
+        (method + json.dumps(payload, sort_keys=True, ensure_ascii=False)).encode()
+    ).hexdigest()
+    if method in ("sendMessage", "sendPhoto", "sendVideo", "sendAnimation"):
+        if fingerprint in _sent_requests:
+            print(f"Skipped duplicate in-run Telegram send: {method}")
+            return _sent_requests[fingerprint]
+
     data = json.dumps(payload).encode()
     request = urllib.request.Request(
         f"https://api.telegram.org/bot{TOKEN}/{method}",
         data=data,
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=45) as response:
-        result = json.loads(response.read().decode())
-    if not result.get("ok"):
-        raise RuntimeError(f"Telegram API error for {method}: {result}")
-    return result
+
+    # Telegram may rate-limit publishing. A 429 response is safe to retry
+    # because Telegram explicitly rejected that request.
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=45) as response:
+                result = json.loads(response.read().decode())
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            try:
+                error = json.loads(body)
+            except ValueError:
+                error = {}
+            if exc.code == 429 and attempt < 2:
+                retry_after = int(error.get("parameters", {}).get("retry_after", 2))
+                wait = min(max(retry_after, 1), 60)
+                print(f"Telegram rate limit; retrying {method} in {wait}s (attempt {attempt + 2}/3).")
+                time.sleep(wait)
+                continue
+            raise RuntimeError(f"Telegram HTTP error for {method}: {exc.code} {body}") from exc
+
+        if not result.get("ok"):
+            error_code = result.get("error_code")
+            if error_code == 429 and attempt < 2:
+                retry_after = int(result.get("parameters", {}).get("retry_after", 2))
+                wait = min(max(retry_after, 1), 60)
+                print(f"Telegram rate limit; retrying {method} in {wait}s (attempt {attempt + 2}/3).")
+                time.sleep(wait)
+                continue
+            raise RuntimeError(f"Telegram API error for {method}: {result}")
+
+        if method in ("sendMessage", "sendPhoto", "sendVideo", "sendAnimation"):
+            _sent_requests[fingerprint] = result
+        return result
+
+    raise RuntimeError(f"Telegram request failed after retries: {method}")
 
 
 def proxy_html(chosen):
