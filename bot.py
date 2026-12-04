@@ -228,21 +228,25 @@ def main():
     posts = extract_public_posts()
     recent_content = set(state.get("recent_content", []))
     unused_posts = [post for post in posts if post["id"] not in recent_content]
-    if not unused_posts:
-        raise RuntimeError(
-            "No new public posts were found on @kafiha. Skipping to avoid repeating content."
-        )
-    post = random.SystemRandom().choice(unused_posts)
+    if unused_posts:
+        post = random.SystemRandom().choice(unused_posts)
+        content_note = f"with public @kafiha post {post['id']}"
+    else:
+        # Do not fail the whole run just because the public preview has no unseen posts.
+        # Publish the fresh proxies without repeating old channel content.
+        post = {"id": None, "text": "", "media_url": None, "media_type": None}
+        content_note = "without a new @kafiha post (all visible posts were already used)"
 
     send_content_and_proxies(post, chosen)
 
     proxy_hashes = [hashlib.sha256(x.encode()).hexdigest() for x in chosen]
     state["recent"] = (state.get("recent", []) + proxy_hashes)[-100:]
-    state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-200:]
+    if post["id"]:
+        state["recent_content"] = (state.get("recent_content", []) + [post["id"]])[-200:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
     print(
-        f"Published {len(chosen)} new TCP-reachable proxies with public @kafiha post "
-        f"{post['id']} (media={post['media_type'] or 'text'})."
+        f"Published {len(chosen)} new TCP-reachable proxies {content_note} "
+        f"(media={post['media_type'] or 'text'})."
     )
 
 
