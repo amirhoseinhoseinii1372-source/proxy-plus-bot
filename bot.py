@@ -12,7 +12,7 @@ SOURCE = "https://iwizard7.github.io/MTProxy_list/working.txt"
 STATE = Path("state.json")
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "@ProxyPlus_Free")
-COUNT = 5
+COUNT = 10
 
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "ProxyPlusBot/1.0"})
