@@ -122,6 +122,21 @@ def extract_public_posts(limit=40):
             media_url = None
             media_type = None
 
+            # Detect video/GIF placeholders even when Telegram exposes no direct file URL.
+            video_player = node.select_one(
+                ".tgme_widget_message_video_player, "
+                ".tgme_widget_message_videosticker, "
+                ".js-videosticker_video, "
+                ".tgme_widget_message_animation"
+            )
+            preview_text = node.get_text(" ", strip=True)
+            has_video_placeholder = (
+                "This media is not supported in your browser" in preview_text
+                and re.search(r"\\b\\d{1,2}:\\d{2}\\b", preview_text)
+            )
+            if video_player or has_video_placeholder:
+                media_type = "video"
+
             # Standard photo posts.
             photo = node.select_one(".tgme_widget_message_photo_wrap")
             if photo:
@@ -131,24 +146,17 @@ def extract_public_posts(limit=40):
 
             # Telegram web previews often store the actual MP4 URL on a
             # div/i named tgme_widget_message_video, not on a <video> tag.
-            if not media_url:
-                player = node.select_one(".tgme_widget_message_video_player")
-                if player:
-                    video_source = player.select_one(
-                        ".tgme_widget_message_video[src], video[src], source[src]"
-                    )
-                    if video_source:
-                        media_url = video_source.get("src")
-                        if media_url:
-                            media_type = "video"
+            if not media_url and video_player:
+                video_source = video_player.select_one(
+                    ".tgme_widget_message_video[src], video[src], source[src], "
+                    ".js-videosticker_video[src]"
+                )
+                if video_source:
+                    media_url = video_source.get("src")
+                    if media_url:
+                        media_type = "video"
 
-                    # Some preview layouts expose only a thumbnail.
-                    if not media_url:
-                        thumb = player.select_one(".tgme_widget_message_video_thumb")
-                        thumb_url = css_url(thumb.get("style", "")) if thumb else None
-                        if thumb_url:
-                            media_url = thumb_url
-                            media_type = "photo"
+                # Keep video classified as video if only a poster is exposed.
 
             # Video stickers / animated media.
             if not media_url:
@@ -170,7 +178,7 @@ def extract_public_posts(limit=40):
                         media_type = "animation" if ".gif" in media_url.lower() else "video"
 
             # Inline image fallback, excluding channel/user avatars.
-            if not media_url:
+            if not media_url and media_type != "video":
                 for img in node.select("img[src]"):
                     if img.find_parent(
                         class_=re.compile(
@@ -228,6 +236,16 @@ def send_content_and_proxies(post, chosen):
 
     media_url = post.get("media_url")
     media_type = post.get("media_type")
+    if media_type in ("video", "animation") and not media_url:
+        print("Video/GIF detected, but no direct media URL is exposed; omitting its text.")
+        telegram_call("sendMessage", {
+            "chat_id": CHANNEL,
+            "text": proxies.lstrip(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        })
+        return
+
     if media_url and media_type in ("photo", "video", "animation"):
         method = {
             "photo": "sendPhoto",
@@ -254,7 +272,16 @@ def send_content_and_proxies(post, chosen):
             })
             return
         except Exception as exc:
-            print(f"Media send failed ({media_type}); falling back to text: {exc}")
+            print(f"Media send failed ({media_type}): {exc}")
+            if media_type in ("video", "animation"):
+                # Never include video/GIF post text in a fallback message.
+                telegram_call("sendMessage", {
+                    "chat_id": CHANNEL,
+                    "text": proxies.lstrip(),
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                })
+                return
 
     full_text = f"{text_content}\n\n{proxies.lstrip()}"
     telegram_call("sendMessage", {
