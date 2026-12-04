@@ -1,0 +1,14 @@
+name: Schedule trigger diagnostic
+
+on:
+  schedule:
+    - cron: "30,35 * * * *"
+      timezone: "Asia/Tehran"
+  workflow_dispatch:
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm scheduled trigger
+        run: echo "GitHub schedule event fired successfully at $(date -Is)"
