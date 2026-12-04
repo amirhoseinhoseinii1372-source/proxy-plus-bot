@@ -61,6 +61,16 @@ def tcp_reachable(link):
         return False
 
 
+def clean_post_text(text):
+    """Remove Telegram channel signature/author lines from public post text."""
+    lines = [line.strip() for line in (text or "").splitlines()]
+    channel_lines = [i for i, line in enumerate(lines) if re.search(r"@kafiha\\b", line, re.I)]
+    if channel_lines:
+        lines = lines[:max(0, channel_lines[-1] - 2)]
+    lines = [line for line in lines if line and not re.fullmatch(r"(?:NiNa|@kafiha)", line, re.I)]
+    return "\\n".join(lines).strip()
+
+
 def extract_public_posts(limit=40):
     """Read only content exposed on Telegram's public web preview."""
     soup = BeautifulSoup(get_text(CONTENT_SOURCE), "html.parser")
@@ -70,7 +80,7 @@ def extract_public_posts(limit=40):
         if not post_id:
             continue
         text_node = node.select_one(".tgme_widget_message_text")
-        caption = text_node.get_text("\n", strip=True) if text_node else ""
+        caption = clean_post_text(text_node.get_text("\\n", strip=True)) if text_node else ""
 
         media_url = None
         media_type = None
