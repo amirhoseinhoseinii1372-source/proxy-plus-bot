@@ -501,6 +501,11 @@ def main():
     if used_content_ids:
         state["recent_content"] = (state.get("recent_content", []) + used_content_ids)[-12:]
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    content_note = (
+        "بدون محتوای منبع"
+        if not post.get("id")
+        else ("همراه با رسانه" if post.get("media_type") else "همراه با متن")
+    )
     summary_lines = [
         "## Proxy Plus — گزارش اجرای ربات",
         "",
