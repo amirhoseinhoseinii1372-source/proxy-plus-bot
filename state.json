@@ -1,15 +1,5 @@
 {
   "recent": [
-    "f705a5c8e323e8e49445747fc0624dc454f74fbcdf7752e23b75134313f2364b",
-    "21acfffe38a48cf93546dd569ec75affa43dfea5e3a792c0fe1d5ca81f08db41",
-    "e731b045cc3d5ad06de979814ad077d7784edef9c7b90b4ee9839761e8cd8a0a",
-    "23ef97a6f6d1d5e7908e0c8bb3db164009864e6c85669f4c34ab45a943421cc6",
-    "383d07a9cd1cb0414aff3a9b7d9206e3331f0cb8323f2ff8669fe97c39b6844a",
-    "51547eb51106e9ffa0372c0e8c71674472dd77734db8312aee35c7ecc7ae0ab8",
-    "255ed9e89111dae8e5fe75650cf55fcda41cadaad8e492edcebf68c9767c10ee",
-    "113ef428ae62698a8ccb0bb7c3f371c7052573d9d991899ed05ffd6aceba8a27",
-    "ab4998bb5aa8ee2cc26f8f303164ac32c55c348b9008de1a3881d3000906ee3d",
-    "4dfbca7666efcdf134785a2d805c1ed46ebd8734fad1351835ff33c580a0f5f6",
     "30334789d148dc24e6efccc3fdfec318ff1dbac3f7f75ac92f64dd3ba75e80b7",
     "a6de6f011425610b9ec6b882084522f45e771f77fcf4fc5ab454a8357e6f8a90",
     "5c92df4b047d6bad7356784dc7b8e2ef11953c5e92005fc626dfa3360368bd30",
@@ -99,10 +89,19 @@
     "5d224448a9f21b71be09e80b15024820989c7c35c706c8a1ff04277ccd39e3c4",
     "e5d6193ff0cb8dbe7a7c573d4b6a737e79131bbe57c0b3b070b0680483879a6a",
     "413ad42eceb3deef1d2fe42ac97a9b564759a0048031b1aa863dae5c4bec9247",
-    "318690d1ba088484b58feeca41b10f4129313d669db9b851fdf976dfed63d4e3"
+    "318690d1ba088484b58feeca41b10f4129313d669db9b851fdf976dfed63d4e3",
+    "d5d9a837193f694b180b1fa05657f9d3cfe2cff8c76126275dbab291251f5ee1",
+    "1260a13edc990a22ff6e54358f6d99183846cfa50c0659b7f95f2dc971d41241",
+    "aec7e13c59b6ceefe7fa66041d0ae67568e1c41dc50f1b957dee8c21c1d3a00a",
+    "bc936a640589f09c249c9a8abbcba869c4a6c935250fe8cbb1bef29820eff8d9",
+    "0d89592e36acf44fe41a4a477a4c6a523606cbc4e403fd2c4b2fc8fda7e2c944",
+    "1e42ddbad43218b10e6857dea92e68f7e8e93c5bef180afc78d29bfabac609e5",
+    "45a266c4124ca88195aa33b2804a1f22df67dfb3e2d8a4d94eb0524e2c4dd813",
+    "d4069b4b5fda1d7e309f6664cce5e1e138d2e7e388936b4fc18a083afd812fc3",
+    "a012259bd9a9abd6c11d7568fa18c5b988cdb62a338b684576a372a245a4a0a3",
+    "b898a63d4256f7c8e23da6fc5cdcf5562d4e859fa32b66ed0e215035c400402e"
   ],
   "recent_content": [
-    "kafiha/473041",
     "kafiha/473044",
     "kafiha/473059",
     "kafiha/473057",
@@ -113,16 +112,10 @@
     "kafiha/473069",
     "kafiha/473054",
     "kafiha/473070",
-    "kafiha/473075"
+    "kafiha/473075",
+    "kafiha/473076"
   ],
   "published_batches": {
-    "b0e13fcfdf46adc63c9a36eae5c43a942c1192f14eeef769052fcdbb9cdf0866": [
-      {
-        "message_id": 762,
-        "chat_id": -1005804075998,
-        "date": 1797323460
-      }
-    ],
     "9773e75bc8c0df1febfe71e9c62684b660bb07bf89c75ed9d22b12aa9f87afd4": [
       {
         "message_id": 763,
@@ -979,6 +972,18 @@
         "message_id": 894,
         "chat_id": -1005804075998,
         "date": 1797494470
+      }
+    ],
+    "a51dc8d0b94dd61d50a23608b094cd7c0b9aa676149dae26c4d2e2fbe7e25a68": [
+      {
+        "message_id": 895,
+        "chat_id": -1005804075998,
+        "date": 1797496268
+      },
+      {
+        "message_id": 896,
+        "chat_id": -1005804075998,
+        "date": 1797496268
       }
     ]
   }
