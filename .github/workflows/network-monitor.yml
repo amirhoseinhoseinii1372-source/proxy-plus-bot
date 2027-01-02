@@ -1,8 +1,13 @@
 name: Proxy Plus Network Monitor
 
 on:
+  push:
+    branches:
+      - feature/network-monitoring-v1
+
   schedule:
     - cron: "17 * * * *"
+
   workflow_dispatch:
 
 permissions:
@@ -16,15 +21,19 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
       - name: Run external network checks
         run: python network_monitor.py
+
       - name: Save network report
         uses: actions/upload-artifact@v4
         with:
