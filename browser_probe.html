@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proxy Plus — تست شبکه گوشی</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:680px;margin:24px auto;padding:0 16px;background:#f5f7fb;color:#172033}
+main{background:white;border-radius:16px;padding:20px;box-shadow:0 4px 20px #0001}
+button,select{font:inherit;padding:12px;border-radius:10px;border:1px solid #ccd3df}
+button{background:#155eef;color:white;border:0;width:100%;margin-top:12px}
+.row{padding:12px 0;border-bottom:1px solid #eee}small{color:#667085}
+</style>
+<main><h2>Proxy Plus | تست شبکه گوشی</h2>
+<p>این صفحه روی همین گوشی و اینترنت فعلی تست می‌گیرد. اطلاعاتی به سرور ارسال نمی‌شود.</p>
+<label>نوع اتصال:
+<select id="network"><option>اینترنت موبایل ایرانسل</option><option>ایرانسل TD-LTE</option><option>وای‌فای دیگر</option><option>سایر</option></select></label>
+<button id="run">شروع تست</button><div id="results"></div>
+<button id="save" hidden>دانلود گزارش JSON</button>
+<p><small>محدودیت: مرورگر اجازه تست خام DNS یا نمایش مطمئن همه کدهای HTTP را نمی‌دهد؛ خطای بارگذاری ممکن است ناشی از محدودیت مرورگر یا شبکه باشد.</small></p></main>
+<script>
+const targets=[
+{name:"Google",url:"https://www.google.com/favicon.ico"},
+{name:"Cloudflare",url:"https://www.cloudflare.com/favicon.ico"},
+{name:"Wikipedia",url:"https://www.wikipedia.org/static/favicon/wikipedia.ico"},
+{name:"Digikala",url:"https://www.digikala.com/favicon.ico"},
+{name:"Aparat",url:"https://www.aparat.com/favicon.ico"},
+{name:"Bale",url:"https://web.bale.ai/favicon.ico"}];
+let report=null;
+function probe(t){return new Promise(resolve=>{
+const img=new Image(),start=performance.now(),timer=setTimeout(()=>{img.src="";resolve({name:t.name,result:"timeout",latency_ms:Math.round(performance.now()-start)})},10000);
+img.onload=()=>{clearTimeout(timer);resolve({name:t.name,result:"reachable",latency_ms:Math.round(performance.now()-start)})};
+img.onerror=()=>{clearTimeout(timer);resolve({name:t.name,result:"failed_or_blocked",latency_ms:Math.round(performance.now()-start)})};
+img.src=t.url+(t.url.includes("?")?"&":"?")+"proxyplus="+Date.now();
+})}
+document.getElementById("run").onclick=async()=>{
+const b=document.getElementById("run"),out=document.getElementById("results");
+b.disabled=true;b.textContent="در حال تست...";out.innerHTML="";
+const checks=[];
+for(const t of targets){const r=await probe(t);checks.push(r);
+out.innerHTML+='<div class="row"><b>'+r.name+'</b> — '+(r.result==="reachable"?"قابل دسترس":r.result==="timeout"?"مهلت تمام شد":"ناموفق یا محدودشده")+' <small>('+r.latency_ms+' ms)</small></div>'}
+report={timestamp:new Date().toISOString(),network:document.getElementById("network").value,device:"Android browser",checks,limitations:"Browser image-load probe; no raw DNS or reliable HTTP status due to browser security/CORS."};
+document.getElementById("save").hidden=false;b.disabled=false;b.textContent="اجرای دوباره تست";
+};
+document.getElementById("save").onclick=()=>{
+const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json"});
+const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="proxy-plus-browser-report.json";a.click();URL.revokeObjectURL(a.href);
+};
+</script></html>
